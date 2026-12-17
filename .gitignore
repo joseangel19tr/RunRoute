@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Django
+*.sqlite3
+media/
+staticfiles/
+
+# Entorno
+.env
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+
+# Sistema y editor
+.DS_Store
+Thumbs.db
+.vscode/
