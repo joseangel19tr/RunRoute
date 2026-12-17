@@ -54,6 +54,8 @@ class TrackPoint(models.Model):
     recorded_at = models.DateTimeField()
     heart_rate = models.PositiveIntegerField(null=True, blank=True)
     cadence_raw = models.PositiveIntegerField(null=True, blank=True)
+    route_id: uuid.UUID
+
 
     class Meta:
         ordering = ["seq"]
