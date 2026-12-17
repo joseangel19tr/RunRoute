@@ -32,3 +32,23 @@ privacidad por defecto y borrado real.
 Todas las fuentes producen el mismo modelo canónico de puntos,
 con procedencia registrada, y pasan por la misma gobernanza.
 MVP: importar con guías por app + dibujar en el mapa.
+
+
+## Sesión 2 — 17 dic 2026
+
+- Modelo canónico (`canonical.py`): `ParsedPoint` y `ParsedActivity`
+  inmutables, con procedencia (`creator`, `source_format`). Todos los
+  parsers entregan esta forma; el resto del sistema no sabe el origen.
+- Parser GPX (`parsers/gpx.py`) con defusedxml: ignora namespaces,
+  busca FC y cadencia en extensiones, valida coordenadas.
+- Estadísticas (`stats.py`) como función pura sobre puntos canónicos,
+  con recorte por subrango sin borrar puntos. Reglas contrastadas con las usadas 
+  Strava/Garmin: tiempo en movimiento por umbral de velocidad
+  (0.9 m/s), saltos GPS imposibles ignorados (>15 m/s), pausas por
+  huecos >30 s, desnivel con umbral de 3 m, FC y cadencia ponderadas
+  por tiempo, ritmo ajustado por pendiente (GAP, modelo de Minetti).
+
+Deuda conocida: filtro por precisión GPS y suavizado Kalman al grabar
+en vivo, distancia reportada por el dispositivo en el parser FIT y
+corrección de elevación contra terreno/barómetro. Requieren campos que
+el modelo canónico aún no guarda.
