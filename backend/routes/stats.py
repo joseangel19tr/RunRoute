@@ -15,8 +15,8 @@ class RouteStats:
     distance_m: float
     duration_s: int
     moving_duration_s: int
-    elevation_gain_m: float
-    elevation_loss_m: float
+    elevation_gain_m: float | None
+    elevation_loss_m: float | None
     avg_hr: int | None
     max_hr: int | None
     avg_pace_s_per_km: float | None
@@ -108,22 +108,21 @@ def _distance_and_moving(points):
 
 
 def _elevation_change(points):
+    readings = [p.elevation_m for p in points if p.elevation_m is not None]
+    if len(readings) < 2:
+        return None, None
+
     gain_m = 0.0
     loss_m = 0.0
-    reference = None
-    for point in points:
-        if point.elevation_m is None:
-            continue
-        if reference is None:
-            reference = point.elevation_m
-            continue
-        difference = point.elevation_m - reference
+    reference = readings[0]
+    for elevation in readings[1:]:
+        difference = elevation - reference
         if difference >= ELEVATION_THRESHOLD_M:
             gain_m += difference
-            reference = point.elevation_m
+            reference = elevation
         elif difference <= -ELEVATION_THRESHOLD_M:
             loss_m += -difference
-            reference = point.elevation_m
+            reference = elevation
     return gain_m, loss_m
 
 

@@ -116,3 +116,14 @@ class ComputeStatsTests(SimpleTestCase):
     def test_invalid_trim_range_is_rejected(self):
         with self.assertRaises(ValueError):
             compute_stats(self.points, trim_start=5)
+    def test_missing_elevation_is_unknown_not_zero(self):
+     points = [
+        make_point(0, 0, None, 140),
+        make_point(1, 30, None, 150),
+    ]
+
+     stats = compute_stats(points)
+
+     self.assertAlmostEqual(stats.distance_m, 111.2, delta=1.0)
+     self.assertIsNone(stats.elevation_gain_m)
+     self.assertIsNone(stats.elevation_loss_m)

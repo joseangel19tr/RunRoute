@@ -18,24 +18,44 @@ class Route(models.Model):
     )
     title = models.CharField(max_length=200)
     sport = models.CharField(max_length=50, default="running")
-    source = models.CharField(max_length=50, default="zepp_gpx")
+    source_format = models.CharField(max_length=20, default="gpx")
+    creator = models.CharField(max_length=100, blank=True, default="")
     visibility = models.CharField(
         max_length=20,
         choices=Visibility.choices,
         default=Visibility.PRIVATE,
     )
     share_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
-    started_at = models.DateTimeField()
+    started_at = models.DateTimeField(null=True, blank=True)
     trim_start_seq = models.PositiveIntegerField(default=0)
     trim_end_seq = models.PositiveIntegerField(null=True, blank=True)
     distance_m = models.FloatField(default=0)
-    duration_s = models.PositiveIntegerField(default=0)
-    elevation_gain_m = models.FloatField(default=0)
-    elevation_loss_m = models.FloatField(default=0)
+    duration_s = models.PositiveIntegerField(null=True, blank=True)
+    moving_duration_s = models.PositiveIntegerField(null=True, blank=True)
+    elevation_gain_m = models.FloatField(null=True, blank=True)
+    elevation_loss_m = models.FloatField(null=True, blank=True)
+    avg_pace_s_per_km = models.FloatField(null=True, blank=True)
+    grade_adjusted_pace_s_per_km = models.FloatField(null=True, blank=True)
     avg_hr = models.PositiveIntegerField(null=True, blank=True)
     max_hr = models.PositiveIntegerField(null=True, blank=True)
+    avg_cadence_raw = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    points: models.Manager["TrackPoint"]
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(source_format="manual", started_at__isnull=True)
+                    | (
+                        ~models.Q(source_format="manual")
+                        & models.Q(started_at__isnull=False)
+                    )
+                ),
+                name="manual_routes_have_no_start_time",
+            )
+        ]
 
     def __str__(self):
         return self.title
@@ -51,11 +71,9 @@ class TrackPoint(models.Model):
     segment_index = models.PositiveIntegerField(default=0)
     geom = models.PointField(srid=4326)
     elevation_m = models.FloatField(null=True, blank=True)
-    recorded_at = models.DateTimeField()
+    recorded_at = models.DateTimeField(null=True, blank=True)
     heart_rate = models.PositiveIntegerField(null=True, blank=True)
     cadence_raw = models.PositiveIntegerField(null=True, blank=True)
-    route_id: uuid.UUID
-
 
     class Meta:
         ordering = ["seq"]
@@ -70,4 +88,4 @@ class TrackPoint(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.route_id} #{self.seq}"
+        return f"{self.route.pk} #{self.seq}"

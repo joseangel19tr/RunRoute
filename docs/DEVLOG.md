@@ -52,3 +52,23 @@ Deuda conocida: filtro por precisión GPS y suavizado Kalman al grabar
 en vivo, distancia reportada por el dispositivo en el parser FIT y
 corrección de elevación contra terreno/barómetro. Requieren campos que
 el modelo canónico aún no guarda.
+
+## Sesión 3 guardar en base de datos
+
+- Modelos ajustados: procedencia en dos campos (`creator`,
+  `source_format`), caché de ampliada esto para guardar mas parametros (tiempo en
+  movimiento, ritmo, GAP, cadencia) y tiempos nulos para rutas
+  dibujadas. Una CheckConstraint impide que una ruta manual tenga
+  hora de inicio o que una importada/grabada carezca de ella.
+- Desnivel nulo cuando no hay elevación: una ruta dibujada o un GPX
+  sin `<ele>` tienen desnivel desconocido, no cero. Guardar 0 sería
+  afirmar una ruta plana que nunca se midió.
+- Capa de servicios (`services.py`) con dos puertas de entrada:
+  `save_activity` para actividades grabadas/importadas, que rechaza
+  tiempos faltantes o fuera de orden, y `create_manual_route` para
+  rutas dibujadas, que no pasa por parser ni modelo canónico.
+  Ambas comparten un núcleo privado de guardado con transacción
+  (todo o nada) y `bulk_create` para los puntos.
+- 16 tests en verde, incluidos guardado con estadísticas cacheadas,
+  rechazo por tiempos faltantes, rollback ante una falla simulada
+  y ruta manual sin tiempos ni desnivel.
