@@ -72,3 +72,20 @@ el modelo canónico aún no guarda.
 - 16 tests en verde, incluidos guardado con estadísticas cacheadas,
   rechazo por tiempos faltantes, rollback ante una falla simulada
   y ruta manual sin tiempos ni desnivel.
+
+## Sesión 4 — 22 dic 2026: parser FIT
+
+- Se agrego el parser FIT (`parsers/fit.py`) con `garmin-fit-sdk`, el SDK oficial de Garmin. Este sirve como adaptador hacia el modelo canónico: entrega el mismo `ParsedActivity` que el parser GPX, así que estadísticas y
+  guardado no cambian.
+- Conversiones y reglas: coordenadas de semicírculos a grados,
+  records sin posición se saltan, pausa y reanudación del
+  temporizador abren un `segment_index` nuevo, altitud desde
+  `enhanced_altitude` o `altitude` (sin ninguna, `None`), deporte
+  desde `session_mesgs`, procedencia desde `file_id_mesgs` y título
+  por defecto porque FIT no trae título. Archivo inválido o sin
+  puntos con posición: `ValueError`, mismo contrato que GPX.
+- Tests con FIT sintético generado con el `Encoder` del SDK y
+  coordenadas ficticias, sin subir archivos reales. En caso de coordenadas fuera de rango se rechazan en el parser, y un
+  salto enorme dentro del planeta lo acepta el parser pero lo ignora
+  `stats.py` por velocidad imposible (>15 m/s). Cada fallo se prueba
+  en la capa responsable. 
