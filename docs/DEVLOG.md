@@ -124,3 +124,16 @@ el modelo canónico aún no guarda.
 - UI/UX: error propio `UnsupportedActivityFile`, subclase de
   `ValueError`, con un solo mensaje claro para el usuario en vez
   del error interno de cada parser.
+
+## Sesión 7 — 23 dic 2026: API mínima local para prueba de campo
+
+- Endpoints sin credenciales, solo para localhost: `POST /api/routes/import/`,
+  `POST /api/routes/manual/`, `GET /api/routes/` y `GET /api/routes/<id>/`.
+- `AllowAny` y dueño local fijo `local-test . La sesión de
+  API real lo reemplaza por JWT y permisos por dueño.
+- Las vistas delegan en `parse_activity`, `save_activity` y
+  `create_manual_route`; errores de parser/servicio salen como 400 con
+  mensaje en español.
+- Serializers: lista con estadísticas cacheadas y conteo de puntos; detalle
+  con puntos y latitud/longitud separadas. No se exponen dueño ni token.
+- Prueba de humo contra el servidor real: ruta manual creada y listada.
