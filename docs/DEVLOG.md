@@ -89,3 +89,19 @@ el modelo canónico aún no guarda.
   salto enorme dentro del planeta lo acepta el parser pero lo ignora
   `stats.py` por velocidad imposible (>15 m/s). Cada fallo se prueba
   en la capa responsable. 
+
+## Sesión 5 — 23 dic 2026: parser TCX
+
+- Parser TCX (`parsers/tcx.py`), tercer adaptador de modelos para parser 
+  hacia el modelo canónico. Con GPX y FIT ya están los tres formatos
+  del MVP; se agregará detección automática de formato después, para que el
+  enrutador no tenga que rechazar un formato planeado.
+- Se enlistó  `Lap` ya que  no es un segmento: el auto-lap por kilómetro no corta la ruta. El primer `Track` de cada `Lap` continúa el segmento anterior
+  y solo un `Track` adicional dentro del mismo `Lap` abre
+  `segment_index` nuevo, que es donde el reloj marca pausa y
+  reanudación. Un `Track` vacío no abre segmento fantasma.
+- Trackpoint sin `Position` se salta; `Position` incompleta, no
+  numérica, `NaN` o fuera de rango rechaza el archivo con
+  `ValueError`. Varias `Activity` o un TCX solo de `Courses` también
+  se rechazan, en vez de quedarse con la primera en silencio.
+  `creator` recortado a 100 caracteres, el `max_length` del modelo.
