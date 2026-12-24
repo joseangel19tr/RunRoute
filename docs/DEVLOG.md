@@ -105,3 +105,22 @@ el modelo canónico aún no guarda.
   `ValueError`. Varias `Activity` o un TCX solo de `Courses` también
   se rechazan, en vez de quedarse con la primera en silencio.
   `creator` recortado a 100 caracteres, el `max_length` del modelo.
+
+## Sesión 6 — 23 dic 2026: detección automática de formato
+
+- Puerta única `parse_activity(content)` en `parsers/detect.py`:
+  recibe los bytes de la subida y enruta al parser correcto sin
+  preguntar el formato y sin confiar en la extensión, que ni
+  siquiera recibe. ZIP por firma `PK`, FIT por la marca `.FIT` del
+  encabezado, GPX y TCX por la etiqueta raíz del XML.
+- ZIP es contenedor, no parser: se lee en memoria, nunca se extrae
+  a disco, así un nombre tipo `../../algo` no tiene dónde escribir.
+  Entra solo si trae exactamente una actividad; con varias se
+  rechaza por ambiguo, anidado se rechaza sin recursión, y basura
+  típica como `__MACOSX` o un `readme.txt` se ignora.
+ límite de 25 MB antes de parsear y límite de
+  25 MB al contenido descomprimido, revisado contra el tamaño
+  declarado y leyendo con tope.
+- UI/UX: error propio `UnsupportedActivityFile`, subclase de
+  `ValueError`, con un solo mensaje claro para el usuario en vez
+  del error interno de cada parser.
