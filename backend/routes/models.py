@@ -83,9 +83,6 @@ class TrackPoint(models.Model):
                 name="unique_point_seq_per_route",
             )
         ]
-        indexes = [
-            models.Index(fields=["route", "seq"]),
-        ]
 
     def __str__(self):
         return f"{self.route.pk} #{self.seq}"

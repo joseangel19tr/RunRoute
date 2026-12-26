@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Sequence, cast
@@ -9,6 +10,10 @@ from django.db import transaction
 from routes.canonical import ParsedActivity, ParsedPoint
 from routes.models import Route, TrackPoint
 from routes.stats import compute_stats
+
+TITLE_MAX_LENGTH = 200
+SPORT_MAX_LENGTH = 50
+CREATOR_MAX_LENGTH = 100
 
 
 @dataclass(frozen=True)
@@ -24,10 +29,23 @@ class _PointData:
 
 
 def _validate_coordinates(latitude: float, longitude: float) -> None:
-    if not -90 <= latitude <= 90:
+    if not math.isfinite(latitude) or not -90 <= latitude <= 90:
         raise ValueError("Latitud fuera de rango")
-    if not -180 <= longitude <= 180:
+    if not math.isfinite(longitude) or not -180 <= longitude <= 180:
         raise ValueError("Longitud fuera de rango")
+
+
+def _validate_point_values(point: _PointData) -> None:
+    if point.segment_index < 0:
+        raise ValueError("Índice de segmento negativo")
+    if point.elevation_m is not None and not math.isfinite(
+        point.elevation_m
+    ):
+        raise ValueError("Elevación no válida")
+    if point.heart_rate is not None and point.heart_rate < 0:
+        raise ValueError("Frecuencia cardíaca negativa")
+    if point.cadence_raw is not None and point.cadence_raw < 0:
+        raise ValueError("Cadencia negativa")
 
 
 def _validate_activity(parsed: ParsedActivity) -> None:
@@ -41,6 +59,18 @@ def _validate_activity(parsed: ParsedActivity) -> None:
         if point.seq != expected_seq:
             raise ValueError("La secuencia de puntos no es continua")
         _validate_coordinates(point.latitude, point.longitude)
+        _validate_point_values(
+            _PointData(
+                seq=point.seq,
+                segment_index=point.segment_index,
+                latitude=point.latitude,
+                longitude=point.longitude,
+                elevation_m=point.elevation_m,
+                recorded_at=point.recorded_at,
+                heart_rate=point.heart_rate,
+                cadence_raw=point.cadence_raw,
+            )
+        )
         if point.recorded_at is None:
             raise ValueError("Actividad grabada/importada sin tiempo en un punto")
         if point.recorded_at.tzinfo is None:
@@ -67,10 +97,10 @@ def _save_route(
     with transaction.atomic():
         route = Route.objects.create(
             owner=owner,
-            title=title,
-            sport=sport,
+            title=title[:TITLE_MAX_LENGTH],
+            sport=sport[:SPORT_MAX_LENGTH],
             source_format=source_format,
-            creator=creator,
+            creator=creator[:CREATOR_MAX_LENGTH],
             started_at=started_at,
             distance_m=stats.distance_m,
             duration_s=None if manual else stats.duration_s,

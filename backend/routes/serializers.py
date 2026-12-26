@@ -55,6 +55,9 @@ class RouteSerializer(serializers.ModelSerializer):
         ]
 
     def get_point_count(self, route: Route) -> int:
+        annotated = getattr(route, "annotated_point_count", None)
+        if annotated is not None:
+            return int(annotated)
         return route.points.count()
 
 

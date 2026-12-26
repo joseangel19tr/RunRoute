@@ -154,3 +154,40 @@ el modelo canónico aún no guarda.
 - QA con el archivo real: extensión falsa entra por contenido, ZIP con
   una actividad entra, ZIP con dos se rechaza con mensaje claro.
 - Hallazgo: importar el mismo archivo dos veces crea rutas duplicadas.
+
+## Sesión 8 — 25 dic 2026:correciones tras auditoría
+
+Una auditoría externa del repo reprodujo fallos con archivos
+hostiles o corruptos. Se adjudicó punto por punto contra el código
+y se corrigió en la capa responsable de cada fallo.
+
+### Qué se corrigió
+
+- **Puerto solo en localhost.** La API de pruebas no tiene
+  credenciales; publicarla en todas las interfaces la exponía a la
+  red local. Ahora el compose publica `127.0.0.1:8000`.
+- **Validación en dos capas.** El parser GPX rechaza valores no
+  numéricos o no finitos (`nan`, `inf`) con `ValueError`; servicios
+  rechaza lo físicamente absurdo (FC o cadencia negativas, elevación
+  no finita, segmento negativo) y recorta título, deporte y creador
+  a los límites del modelo en vez de tronar con 500.
+- **ZIP dañado o cifrado** se rechaza limpio: la lectura de entradas
+  convierte `BadZipFile` y `RuntimeError` en el mensaje de archivo
+  no válido.
+- **JSON que no es objeto** en la ruta manual responde 400, no 500.
+- **Segmentos GPX con contador global:** un segundo `<trk>` abre
+  segmento nuevo en vez de pegarse al primero.
+- **Defaults seguros:** `DEBUG` apagado si falta configuración y la
+  app no arranca sin `DJANGO_SECRET_KEY` en el entorno. Sin clave
+  de respaldo escrita en el código; la de desarrollo vive solo en
+  el compose local.
+- **Limpieza:** fuera el índice `(route, seq)` redundante con el
+  constraint único (migración `0003`), `point_count` con
+  `annotate(Count("points"))` en vez de una consulta por ruta,
+  import sobrante fuera y README con estado real y pasos de
+  arranque.
+
+### Tests
+
+8 tests nuevos en `test_hardening.py`, uno por fallo reproducido,
+en la capa que lo arregló. Suite en 60 tests.

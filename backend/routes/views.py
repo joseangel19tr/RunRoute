@@ -1,9 +1,10 @@
 from collections.abc import Mapping
 from typing import cast
+
 from django.contrib.auth import get_user_model
-from django.core import files
-from django.shortcuts import get_object_or_404
 from django.core.files.uploadedfile import UploadedFile
+from django.db.models import Count
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
@@ -16,9 +17,7 @@ from routes.parsers.detect import parse_activity
 from routes.serializers import RouteDetailSerializer, RouteSerializer
 from routes.services import create_manual_route, save_activity
 
-# versión de pruebas: sin credenciales y con un
-# dueño local fijo. Solo para correr en localhost. La sesión de API
-# real lo reemplaza por JWT y permisos por dueño.
+
 LOCAL_TEST_USERNAME = "local-test"
 
 
@@ -64,6 +63,16 @@ class RouteManualView(_LocalTestView):
     parser_classes = [JSONParser]
 
     def post(self, request: Request) -> Response:
+        if not isinstance(request.data, dict):
+            return Response(
+                {
+                    "detail": (
+                        "Manda un título y coordenadas como "
+                        "[[latitud, longitud], ...]."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         data = cast(Mapping[str, object], request.data)
         title = data.get("title", "")
         coordinates = data.get("coordinates")
@@ -98,6 +107,7 @@ class RouteManualView(_LocalTestView):
             status=status.HTTP_201_CREATED,
         )
 
+
 def _valid_coordinates(coordinates: object) -> bool:
     if not isinstance(coordinates, list) or len(coordinates) < 2:
         return False
@@ -115,8 +125,10 @@ def _valid_coordinates(coordinates: object) -> bool:
 
 class RouteListView(_LocalTestView):
     def get(self, request: Request) -> Response:
-        routes = Route.objects.filter(owner=_local_owner()).order_by(
-            "-created_at"
+        routes =(
+            Route.objects.filter(owner=_local_owner())
+            .annotate(annotated_point_count=Count("points"))
+            .order_by("-created_at")
         )
         return Response(RouteSerializer(routes, many=True).data)
 
@@ -124,6 +136,10 @@ class RouteListView(_LocalTestView):
 class RouteDetailView(_LocalTestView):
     def get(self, request: Request, route_id: str) -> Response:
         route = get_object_or_404(
-            Route, id=route_id, owner=_local_owner()
+            Route.objects.annotate(
+                annotated_point_count=Count("points")
+            ),
+            id=route_id,
+            owner=_local_owner(),
         )
         return Response(RouteDetailSerializer(route).data)

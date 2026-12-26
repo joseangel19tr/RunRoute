@@ -1,3 +1,4 @@
+import math
 from datetime import datetime, timezone
 
 from defusedxml import ElementTree as ET
@@ -25,17 +26,33 @@ def _descendant_text(element, name):
 
 
 def _to_float(value):
-    return float(value) if value is not None else None
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except ValueError as error:
+        raise ValueError("Valor GPX no numérico") from error
+    if not math.isfinite(number):
+        raise ValueError("Valor GPX no finito")
+    return number
 
 
 def _to_int(value):
-    return int(float(value)) if value is not None else None
+    if value is None:
+        return None
+    number =_to_float(value)
+    if number is None:
+        return None
+    return int(number)
 
 
 def _to_datetime(value):
     if value is None:
         return None
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise ValueError("Hora GPX inválida") from error
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
@@ -47,6 +64,8 @@ def _coordinates(element):
         longitude = float(element.attrib["lon"])
     except (KeyError, ValueError) as error:
         raise ValueError("Punto GPX sin coordenadas válidas") from error
+    if not math.isfinite(latitude) or not math.isfinite(longitude):
+        raise ValueError("Coordenadas fuera de rango")
     if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
         raise ValueError("Coordenadas fuera de rango")
     return latitude, longitude
@@ -66,22 +85,33 @@ def _parse_point(element, seq, segment_index):
     )
 
 
-def _points_from_track(track, start_seq):
+def _points_from_track(track, start_seq, start_segment):
     points = []
     seq = start_seq
+    segment_index = start_segment
     segments = [element for element in track if _local(element.tag) == "trkseg"]
-    for segment_index, segment in enumerate(segments):
+    for segment in segments:
+        segment_points = []
         for element in segment:
             if _local(element.tag) == "trkpt":
-                points.append(_parse_point(element, seq, segment_index))
+                segment_points.append(
+                    _parse_point(element, seq, segment_index)
+                )
                 seq += 1
-    return points
+        if segment_points:
+            points.extend(segment_points)
+            segment_index += 1
+    return points, segment_index
 
 
 def _collect_points(tracks):
     points = []
+    segment_index = 0
     for track in tracks:
-        points.extend(_points_from_track(track, len(points)))
+        track_points, segment_index = _points_from_track(
+            track, len(points), segment_index
+        )
+        points.extend(track_points)
     return points
 
 

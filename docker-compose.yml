@@ -19,9 +19,10 @@ services:
     volumes:
       - ./backend:/app
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "dev-only-local-key"
       POSTGRES_DB: runroute
       POSTGRES_USER: runroute
       POSTGRES_PASSWORD: runroute

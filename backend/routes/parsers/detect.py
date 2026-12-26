@@ -27,7 +27,7 @@ _ACTIVITY_FORMATS = ("gpx", "fit", "tcx")
 
 
 class UnsupportedActivityFile(ValueError):
-    """El archivo subido no es una actividad que  pueda leer."""
+    """El archivo subido no es una actividad que RunRoute pueda leer."""
 
 
 def _xml_root_name(content: bytes) -> str | None:
@@ -72,8 +72,11 @@ def _is_junk_entry(name: str) -> bool:
 def _read_zip_entry(
     archive: zipfile.ZipFile, info: zipfile.ZipInfo
 ) -> bytes:
-    with archive.open(info) as entry:
-        content = entry.read(MAX_UNCOMPRESSED_BYTES + 1)
+    try:
+        with archive.open(info) as entry:
+            content = entry.read(MAX_UNCOMPRESSED_BYTES + 1)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError) as error:
+        raise UnsupportedActivityFile(UNSUPPORTED_MESSAGE) from error
     if len(content) > MAX_UNCOMPRESSED_BYTES:
         raise UnsupportedActivityFile(TOO_LARGE_MESSAGE)
     return content
