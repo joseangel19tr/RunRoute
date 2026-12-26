@@ -137,3 +137,20 @@ el modelo canónico aún no guarda.
 - Serializers: lista con estadísticas cacheadas y conteo de puntos; detalle
   con puntos y latitud/longitud separadas. No se exponen dueño ni token.
 - Prueba de humo contra el servidor real: ruta manual creada y listada.
+
+## Prueba de campo — 24 y 25 dic 2026
+
+- Corrida real exportada de Zepp (GPX, 1,067 puntos) importada por la API
+  local. RunRoute calculó 4.904 km contra 4.90 km de Zepp: la distancia
+  cuadra.
+- Diferencias explicadas por reglas de cálculo: tiempo en movimiento
+  27:05 contra 27:54 de Zepp (umbral de detenido 0.9 m/s), ritmo
+  5'31"/km contra 5'39"/km, desnivel +31/−35 m contra +45/−52 m
+  (umbral de elevación 3 m, más conservador).
+- Cadencia confirmada con dato real: el GPX guarda cadencia por pierna
+  (78 cruda contra 157 spm de Zepp). El front mostrará el doble como spm.
+- FC máxima del archivo 186 contra 188 en Zepp: el GPX muestrea cada
+  2 s y el pico quedó entre puntos exportados.
+- QA con el archivo real: extensión falsa entra por contenido, ZIP con
+  una actividad entra, ZIP con dos se rechaza con mensaje claro.
+- Hallazgo: importar el mismo archivo dos veces crea rutas duplicadas.
