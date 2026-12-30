@@ -20,6 +20,12 @@ class Route(models.Model):
     sport = models.CharField(max_length=50, default="running")
     source_format = models.CharField(max_length=20, default="gpx")
     creator = models.CharField(max_length=100, blank=True, default="")
+    activity_fingerprint = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        editable=False,
+    )   
     visibility = models.CharField(
         max_length=20,
         choices=Visibility.choices,
@@ -54,7 +60,14 @@ class Route(models.Model):
                     )
                 ),
                 name="manual_routes_have_no_start_time",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["owner", "activity_fingerprint"],
+                condition=models.Q(
+                    activity_fingerprint__isnull=False
+                ),
+                name="unique_activity_fingerprint_per_owner",
+            ),
         ]
 
     def __str__(self):

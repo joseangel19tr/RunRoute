@@ -191,3 +191,37 @@ y se corrigió en la capa responsable de cada fallo.
 
 8 tests nuevos en `test_hardening.py`, uno por fallo reproducido,
 en la capa que lo arregló. Suite en 60 tests.
+
+### Deuda que sigue abierta
+
+- Duplicados: importar el mismo archivo dos veces crea dos rutas.
+  Es diseño de gobernanza, no parche: falta definir la huella de
+  actividad y si se rechaza o se devuelve la ruta existente.
+- Recorte de ruta guardada y compartir por link.
+- Credenciales JWT y permisos por dueño; la API local sigue sin
+  autenticación y no debe exponerse.
+- Frontend Angular con Leaflet.
+
+## Sesión 9 — 29 dic 2026: duplicados por huella de actividad
+
+Importar el mismo archivo dos veces ya no crea otra ruta. Cada
+actividad importada guarda una huella SHA-256 de sus puntos
+normalizados (segmento, latitud, longitud y hora en UTC), sin
+título, creador ni formato. La unicidad es por dueño y la hace
+cumplir un constraint de PostgreSQL, no solo una consulta previa.
+
+Decisión de producto: si la actividad ya existe, la API devuelve
+la ruta existente con 200, `duplicate: true` y un mensaje claro,
+en vez de rechazar la importación. Una actividad nueva responde
+201. Las rutas manuales no tienen huella y pueden repetirse.
+
+Las rutas anteriores a la huella se rellenaron con una migración
+de datos que asigna la huella solo a la copia más antigua de cada
+grupo duplicado, sin borrar nada. Verificado con el GPX real de
+campo: reimportarlo devuelve la primera copia.
+
+7 tests nuevos en `test_duplicates.py`. Suite en 67 tests.
+
+Deuda que sigue: recorte de ruta guardada, compartir por link,
+credenciales JWT con permisos por dueño y frontend Angular con
+Leaflet. La API local sigue sin autenticación y solo en localhost.

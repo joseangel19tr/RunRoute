@@ -5,9 +5,10 @@ from typing import Sequence, cast
 
 from django.contrib.auth.models import AbstractBaseUser
 from django.contrib.gis.geos import Point
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from routes.canonical import ParsedActivity, ParsedPoint
+from routes.fingerprint import activity_fingerprint
 from routes.models import Route, TrackPoint
 from routes.stats import compute_stats
 
@@ -26,6 +27,12 @@ class _PointData:
     recorded_at: datetime | None
     heart_rate: int | None
     cadence_raw: int | None
+
+
+@dataclass(frozen=True)
+class SaveActivityResult:
+    route: Route
+    created: bool
 
 
 def _validate_coordinates(latitude: float, longitude: float) -> None:
@@ -72,7 +79,9 @@ def _validate_activity(parsed: ParsedActivity) -> None:
             )
         )
         if point.recorded_at is None:
-            raise ValueError("Actividad grabada/importada sin tiempo en un punto")
+            raise ValueError(
+                "Actividad grabada/importada sin tiempo en un punto"
+            )
         if point.recorded_at.tzinfo is None:
             raise ValueError("El tiempo del punto no trae zona horaria")
         if previous_time is not None and point.recorded_at < previous_time:
@@ -90,6 +99,7 @@ def _save_route(
     started_at: datetime | None,
     points: tuple[_PointData, ...],
     manual: bool,
+    fingerprint: str | None,
 ) -> Route:
     # compute_stats solo lee atributos; _PointData tiene la misma forma.
     stats = compute_stats(cast(tuple[ParsedPoint, ...], points))
@@ -101,6 +111,7 @@ def _save_route(
             sport=sport[:SPORT_MAX_LENGTH],
             source_format=source_format,
             creator=creator[:CREATOR_MAX_LENGTH],
+            activity_fingerprint=fingerprint,
             started_at=started_at,
             distance_m=stats.distance_m,
             duration_s=None if manual else stats.duration_s,
@@ -133,8 +144,19 @@ def _save_route(
     return route
 
 
-def save_activity(owner: AbstractBaseUser, parsed: ParsedActivity) -> Route:
+def save_activity_result(
+    owner: AbstractBaseUser, parsed: ParsedActivity
+) -> SaveActivityResult:
     _validate_activity(parsed)
+    fingerprint = activity_fingerprint(parsed.points)
+
+    existing = Route.objects.filter(
+        owner=owner,
+        activity_fingerprint=fingerprint,
+    ).first()
+    if existing is not None:
+        return SaveActivityResult(route=existing, created=False)
+
     points = tuple(
         _PointData(
             seq=point.seq,
@@ -149,16 +171,31 @@ def save_activity(owner: AbstractBaseUser, parsed: ParsedActivity) -> Route:
         for point in parsed.points
     )
     started_at = parsed.points[0].recorded_at
-    return _save_route(
-        owner=owner,
-        title=parsed.title,
-        sport=parsed.sport,
-        source_format=parsed.source_format,
-        creator=parsed.creator,
-        started_at=started_at,
-        points=points,
-        manual=False,
-    )
+
+    try:
+        route = _save_route(
+            owner=owner,
+            title=parsed.title,
+            sport=parsed.sport,
+            source_format=parsed.source_format,
+            creator=parsed.creator,
+            started_at=started_at,
+            points=points,
+            manual=False,
+            fingerprint=fingerprint,
+        )
+    except IntegrityError:
+        existing = Route.objects.get(
+            owner=owner,
+            activity_fingerprint=fingerprint,
+        )
+        return SaveActivityResult(route=existing, created=False)
+
+    return SaveActivityResult(route=route, created=True)
+
+
+def save_activity(owner: AbstractBaseUser, parsed: ParsedActivity) -> Route:
+    return save_activity_result(owner, parsed).route
 
 
 def create_manual_route(
@@ -198,4 +235,5 @@ def create_manual_route(
         started_at=None,
         points=tuple(points),
         manual=True,
+        fingerprint=None,
     )

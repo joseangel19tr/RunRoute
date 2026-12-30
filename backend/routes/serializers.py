@@ -29,6 +29,7 @@ class TrackPointSerializer(serializers.ModelSerializer):
 
 class RouteSerializer(serializers.ModelSerializer):
     point_count = serializers.SerializerMethodField()
+    duplicate = serializers.SerializerMethodField()
 
     class Meta:
         model = Route
@@ -51,7 +52,9 @@ class RouteSerializer(serializers.ModelSerializer):
             "max_hr",
             "avg_cadence_raw",
             "point_count",
+            "duplicate",
             "created_at",
+            
         ]
 
     def get_point_count(self, route: Route) -> int:
@@ -59,6 +62,8 @@ class RouteSerializer(serializers.ModelSerializer):
         if annotated is not None:
             return int(annotated)
         return route.points.count()
+    def get_duplicate(self, route: Route) -> bool:
+        return bool(self.context.get("duplicate", False))
 
 
 class RouteDetailSerializer(RouteSerializer):

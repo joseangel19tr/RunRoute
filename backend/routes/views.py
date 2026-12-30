@@ -15,9 +15,11 @@ from rest_framework.views import APIView
 from routes.models import Route
 from routes.parsers.detect import parse_activity
 from routes.serializers import RouteDetailSerializer, RouteSerializer
-from routes.services import create_manual_route, save_activity
+from routes.services import create_manual_route, save_activity_result
 
-
+# Deuda explícita de la versión de pruebas: sin credenciales y con un
+# dueño local fijo. Solo para correr en localhost. La sesión de API
+# real lo reemplaza por JWT y permisos por dueño.
 LOCAL_TEST_USERNAME = "local-test"
 
 
@@ -45,17 +47,35 @@ class RouteImportView(_LocalTestView):
                 {"detail": "Falta el archivo de la actividad."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
         try:
             parsed = parse_activity(uploaded.read())
-            route = save_activity(_local_owner(), parsed)
+            result = save_activity_result(_local_owner(), parsed)
         except ValueError as error:
             return Response(
                 {"detail": str(error)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        data = cast(
+            dict[str, object],
+            RouteSerializer(
+                result.route,
+                context={"duplicate": not result.created},
+            ).data,
+        )
+        if not result.created:
+            data["detail"] = (
+                "Esta actividad ya fue importada previamente."
+            )
+
         return Response(
-            RouteSerializer(route).data,
-            status=status.HTTP_201_CREATED,
+            data,
+            status=(
+                status.HTTP_201_CREATED
+                if result.created
+                else status.HTTP_200_OK
+            ),
         )
 
 
@@ -73,6 +93,7 @@ class RouteManualView(_LocalTestView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
         data = cast(Mapping[str, object], request.data)
         title = data.get("title", "")
         coordinates = data.get("coordinates")
@@ -88,6 +109,7 @@ class RouteManualView(_LocalTestView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
         try:
             route = create_manual_route(
                 _local_owner(),
@@ -102,6 +124,7 @@ class RouteManualView(_LocalTestView):
                 {"detail": str(error)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
         return Response(
             RouteSerializer(route).data,
             status=status.HTTP_201_CREATED,
@@ -125,7 +148,7 @@ def _valid_coordinates(coordinates: object) -> bool:
 
 class RouteListView(_LocalTestView):
     def get(self, request: Request) -> Response:
-        routes =(
+        routes = (
             Route.objects.filter(owner=_local_owner())
             .annotate(annotated_point_count=Count("points"))
             .order_by("-created_at")
