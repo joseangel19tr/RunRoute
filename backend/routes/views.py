@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from typing import cast
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import UploadedFile
@@ -14,8 +15,18 @@ from rest_framework.views import APIView
 
 from routes.models import Route
 from routes.parsers.detect import parse_activity
-from routes.serializers import RouteDetailSerializer, RouteSerializer
-from routes.services import create_manual_route, save_activity_result
+from routes.serializers import (
+    RouteDetailSerializer,
+    RouteSerializer,
+    SharedRouteSerializer,
+)
+from routes.services import (
+    create_manual_route,
+    revoke_share,
+    save_activity_result,
+    share_route,
+    trim_route,
+)
 
 # Deuda explícita de la versión de pruebas: sin credenciales y con un
 # dueño local fijo. Solo para correr en localhost. La sesión de API
@@ -29,6 +40,14 @@ def _local_owner():
         username=LOCAL_TEST_USERNAME
     )
     return owner
+
+
+def _owned_route(route_id: UUID) -> Route:
+    return get_object_or_404(
+        Route,
+        id=route_id,
+        owner=_local_owner(),
+    )
 
 
 class _LocalTestView(APIView):
@@ -157,7 +176,7 @@ class RouteListView(_LocalTestView):
 
 
 class RouteDetailView(_LocalTestView):
-    def get(self, request: Request, route_id: str) -> Response:
+    def get(self, request: Request, route_id: UUID) -> Response:
         route = get_object_or_404(
             Route.objects.annotate(
                 annotated_point_count=Count("points")
@@ -166,3 +185,76 @@ class RouteDetailView(_LocalTestView):
             owner=_local_owner(),
         )
         return Response(RouteDetailSerializer(route).data)
+
+
+class RouteTrimView(_LocalTestView):
+    parser_classes = [JSONParser]
+
+    def patch(self, request: Request, route_id: UUID) -> Response:
+        if not isinstance(request.data, dict):
+            return Response(
+                {"detail": "Manda trim_start_seq y trim_end_seq."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = cast(Mapping[str, object], request.data)
+        trim_start = data.get("trim_start_seq")
+        trim_end = data.get("trim_end_seq")
+
+        if (
+            not isinstance(trim_start, int)
+            or isinstance(trim_start, bool)
+            or (
+                trim_end is not None
+                and (
+                    not isinstance(trim_end, int)
+                    or isinstance(trim_end, bool)
+                )
+            )
+        ):
+            return Response(
+                {
+                    "detail": (
+                        "trim_start_seq y trim_end_seq deben ser "
+                        "números de punto enteros."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        route = _owned_route(route_id)
+        try:
+            route = trim_route(route, trim_start, trim_end)
+        except ValueError as error:
+            return Response(
+                {"detail": str(error)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(RouteSerializer(route).data)
+
+
+class RouteShareView(_LocalTestView):
+    def post(self, request: Request, route_id: UUID) -> Response:
+        route = share_route(_owned_route(route_id))
+        return Response(
+            {
+                "visibility": route.visibility,
+                "share_token": route.share_token,
+                "share_path": f"/api/routes/shared/{route.share_token}/",
+            }
+        )
+
+    def delete(self, request: Request, route_id: UUID) -> Response:
+        route = revoke_share(_owned_route(route_id))
+        return Response({"visibility": route.visibility})
+
+
+class SharedRouteView(_LocalTestView):
+    def get(self, request: Request, token: str) -> Response:
+        route = get_object_or_404(
+            Route,
+            share_token=token,
+            visibility=Route.Visibility.UNLISTED,
+        )
+        return Response(SharedRouteSerializer(route).data)

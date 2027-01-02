@@ -222,6 +222,36 @@ campo: reimportarlo devuelve la primera copia.
 
 7 tests nuevos en `test_duplicates.py`. Suite en 67 tests.
 
-Deuda que sigue: recorte de ruta guardada, compartir por link,
-credenciales JWT con permisos por dueño y frontend Angular con
-Leaflet. La API local sigue sin autenticación y solo en localhost.
+## Sesión 10 — 1 ene 2027: recorte guardado y compartir por link
+
+Recortar una ruta guardada ya funciona por API:
+`PATCH /api/routes/<id>/trim/` recibe `trim_start_seq` y
+`trim_end_seq` como números de punto enteros. No se borran puntos;
+solo cambia el rango visible y las estadísticas cacheadas se
+recalculan del tramo conservado con `compute_stats`, así que el
+recorte es reversible. Rango fuera de la ruta, decimales, booleanos
+o un solo punto responden 400 sin tocar la ruta.
+
+Compartir por link: `POST /api/routes/<id>/share/` genera un token
+con `secrets.token_urlsafe`, pone la visibilidad en `unlisted` y
+devuelve la ruta del link. Compartir dos veces devuelve el mismo
+token para no romper el link ya enviado. `DELETE` en el mismo
+endpoint revoca: borra el token, regresa a privada y el link viejo
+responde 404.
+
+El link público `GET /api/routes/shared/<token>/` usa un serializer
+aparte que filtra los puntos al rango recortado antes de responder
+y no expone dueño, creador, formato ni token. Lo compartido nunca
+incluye el tramo recortado.
+
+Verificado con la ruta real de prueba en fomato gpx
+
+9 tests nuevos en `test_trim_share.py`. Suite en 76 tests.
+
+### Deuda que sigue abierta
+
+- Credenciales JWT y permisos por dueño; la API local sigue sin
+  autenticación, con dueño fijo y solo en 127.0.0.1.
+- Borrar ruta y sus puntos.
+- Frontend Angular con Leaflet: mapa, sliders de recorte y dibujo.
+- Rotar el token de un link sin revocarlo por completo.

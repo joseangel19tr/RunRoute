@@ -1,4 +1,5 @@
 import math
+import secrets
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Sequence, cast
@@ -237,3 +238,92 @@ def create_manual_route(
         manual=True,
         fingerprint=None,
     )
+def _stored_points(route: Route) -> tuple[ParsedPoint, ...]:
+    return tuple(
+        ParsedPoint(
+            seq=point.seq,
+            segment_index=point.segment_index,
+            latitude=point.geom.y,
+            longitude=point.geom.x,
+            elevation_m=point.elevation_m,
+            recorded_at=point.recorded_at,
+            heart_rate=point.heart_rate,
+            cadence_raw=point.cadence_raw,
+        )
+        for point in route.points.order_by("seq")
+    )
+
+
+def trim_route(
+    route: Route,
+    trim_start_seq: int,
+    trim_end_seq: int | None,
+) -> Route:
+    points = _stored_points(route)
+    if not points:
+        raise ValueError("La ruta no tiene puntos")
+
+    last_seq = points[-1].seq
+    end_seq = last_seq if trim_end_seq is None else trim_end_seq
+
+    if trim_start_seq < 0 or end_seq > last_seq:
+        raise ValueError("El recorte queda fuera de la ruta")
+    if end_seq - trim_start_seq < 1:
+        raise ValueError("El recorte necesita al menos dos puntos")
+
+    stats = compute_stats(points, trim_start_seq, end_seq)
+    manual = route.source_format == "manual"
+
+    route.trim_start_seq = trim_start_seq
+    route.trim_end_seq = trim_end_seq
+    route.distance_m = stats.distance_m
+    route.duration_s = None if manual else stats.duration_s
+    route.moving_duration_s = (
+        None if manual else stats.moving_duration_s
+    )
+    route.elevation_gain_m = stats.elevation_gain_m
+    route.elevation_loss_m = stats.elevation_loss_m
+    route.avg_pace_s_per_km = (
+        None if manual else stats.avg_pace_s_per_km
+    )
+    route.grade_adjusted_pace_s_per_km = (
+        None if manual else stats.grade_adjusted_pace_s_per_km
+    )
+    route.avg_hr = None if manual else stats.avg_hr
+    route.max_hr = None if manual else stats.max_hr
+    route.avg_cadence_raw = (
+        None if manual else stats.avg_cadence_raw
+    )
+    route.save(
+        update_fields=[
+            "trim_start_seq",
+            "trim_end_seq",
+            "distance_m",
+            "duration_s",
+            "moving_duration_s",
+            "elevation_gain_m",
+            "elevation_loss_m",
+            "avg_pace_s_per_km",
+            "grade_adjusted_pace_s_per_km",
+            "avg_hr",
+            "max_hr",
+            "avg_cadence_raw",
+            "updated_at",
+        ]
+    )
+    return route
+
+
+def share_route(route: Route) -> Route:
+    if not route.share_token:
+        route.share_token = secrets.token_urlsafe(32)
+    route.visibility = Route.Visibility.UNLISTED
+    route.save(update_fields=["share_token", "visibility", "updated_at"])
+    return route
+
+
+def revoke_share(route: Route) -> Route:
+    route.share_token = None
+    route.visibility = Route.Visibility.PRIVATE
+    route.save(update_fields=["share_token", "visibility", "updated_at"])
+    return route
