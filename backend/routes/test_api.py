@@ -3,9 +3,11 @@ from typing import cast
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.response import Response
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
+
 
 from routes.models import Route
 
@@ -27,6 +29,9 @@ GPX_CONTENT = b"""<?xml version="1.0" encoding="UTF-8"?>
 
 
 class RouteApiTests(APITestCase):
+    def setUp(self) -> None:
+        user= get_user_model().objects.create_user(username="jose")
+        cast(APIClient, self.client).force_authenticate(user=user)
     def _post(self, url: str, data: object, format: str) -> Response:
         return cast(
             Response, self.client.post(url, data, format=format)

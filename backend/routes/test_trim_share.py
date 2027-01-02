@@ -1,13 +1,18 @@
 import uuid
 from typing import cast
 
+from django.contrib.auth import get_user_model
 from rest_framework.response import Response
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from routes.models import Route
 
 
 class TrimAndShareTests(APITestCase):
+    def setUp(self) -> None:
+        user = get_user_model().objects.create_user(username="jose")
+        cast(APIClient, self.client).force_authenticate(user=user)
+
     def _create_route(self) -> dict:
         response = cast(
             Response,

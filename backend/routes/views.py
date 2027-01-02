@@ -3,6 +3,8 @@ from typing import cast
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
@@ -12,6 +14,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from routes.models import Route
 from routes.parsers.detect import parse_activity
@@ -28,34 +31,81 @@ from routes.services import (
     trim_route,
 )
 
-# Deuda explícita de la versión de pruebas: sin credenciales y con un
-# dueño local fijo. Solo para correr en localhost. La sesión de API
-# real lo reemplaza por JWT y permisos por dueño.
-LOCAL_TEST_USERNAME = "local-test"
+User = get_user_model()
 
 
-def _local_owner():
-    user_model = get_user_model()
-    owner, _created = user_model.objects.get_or_create(
-        username=LOCAL_TEST_USERNAME
-    )
-    return owner
+def _owner(request: Request):
+    return request.user
 
 
-def _owned_route(route_id: UUID) -> Route:
+def _owned_route(request: Request, route_id: UUID) -> Route:
     return get_object_or_404(
         Route,
         id=route_id,
-        owner=_local_owner(),
+        owner=_owner(request),
     )
 
 
-class _LocalTestView(APIView):
+class RegisterView(APIView):
     authentication_classes: list = []
     permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def post(self, request: Request) -> Response:
+        if not isinstance(request.data, dict):
+            return Response(
+                {"detail": "Manda usuario y contraseña."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = cast(Mapping[str, object], request.data)
+        username = data.get("username")
+        password = data.get("password")
+
+        if (
+            not isinstance(username, str)
+            or not username.strip()
+            or len(username.strip()) > 150
+            or not isinstance(password, str)
+            or not password
+        ):
+            return Response(
+                {"detail": "Manda usuario y contraseña."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        username = username.strip()
+        if User.objects.filter(username__iexact=username).exists():
+            return Response(
+                {"detail": "Ese usuario ya existe."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            validate_password(password)
+        except ValidationError as error:
+            return Response(
+                {"detail": " ".join(error.messages)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.create_user(
+            username=username,
+            password=password,
+        )
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "id": user.pk,
+                "username": user.username,
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
-class RouteImportView(_LocalTestView):
+class RouteImportView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request: Request) -> Response:
@@ -69,7 +119,7 @@ class RouteImportView(_LocalTestView):
 
         try:
             parsed = parse_activity(uploaded.read())
-            result = save_activity_result(_local_owner(), parsed)
+            result = save_activity_result(_owner(request), parsed)
         except ValueError as error:
             return Response(
                 {"detail": str(error)},
@@ -98,7 +148,7 @@ class RouteImportView(_LocalTestView):
         )
 
 
-class RouteManualView(_LocalTestView):
+class RouteManualView(APIView):
     parser_classes = [JSONParser]
 
     def post(self, request: Request) -> Response:
@@ -131,7 +181,7 @@ class RouteManualView(_LocalTestView):
 
         try:
             route = create_manual_route(
-                _local_owner(),
+                _owner(request),
                 title,
                 [
                     (float(lat), float(lon))
@@ -165,29 +215,34 @@ def _valid_coordinates(coordinates: object) -> bool:
     )
 
 
-class RouteListView(_LocalTestView):
+class RouteListView(APIView):
     def get(self, request: Request) -> Response:
         routes = (
-            Route.objects.filter(owner=_local_owner())
+            Route.objects.filter(owner=_owner(request))
             .annotate(annotated_point_count=Count("points"))
             .order_by("-created_at")
         )
         return Response(RouteSerializer(routes, many=True).data)
 
 
-class RouteDetailView(_LocalTestView):
+class RouteDetailView(APIView):
     def get(self, request: Request, route_id: UUID) -> Response:
         route = get_object_or_404(
             Route.objects.annotate(
                 annotated_point_count=Count("points")
             ),
             id=route_id,
-            owner=_local_owner(),
+            owner=_owner(request),
         )
         return Response(RouteDetailSerializer(route).data)
 
+    def delete(self, request: Request, route_id: UUID) -> Response:
+        route = _owned_route(request, route_id)
+        route.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
-class RouteTrimView(_LocalTestView):
+
+class RouteTrimView(APIView):
     parser_classes = [JSONParser]
 
     def patch(self, request: Request, route_id: UUID) -> Response:
@@ -222,7 +277,7 @@ class RouteTrimView(_LocalTestView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        route = _owned_route(route_id)
+        route = _owned_route(request, route_id)
         try:
             route = trim_route(route, trim_start, trim_end)
         except ValueError as error:
@@ -234,9 +289,9 @@ class RouteTrimView(_LocalTestView):
         return Response(RouteSerializer(route).data)
 
 
-class RouteShareView(_LocalTestView):
+class RouteShareView(APIView):
     def post(self, request: Request, route_id: UUID) -> Response:
-        route = share_route(_owned_route(route_id))
+        route = share_route(_owned_route(request, route_id))
         return Response(
             {
                 "visibility": route.visibility,
@@ -246,11 +301,14 @@ class RouteShareView(_LocalTestView):
         )
 
     def delete(self, request: Request, route_id: UUID) -> Response:
-        route = revoke_share(_owned_route(route_id))
+        route = revoke_share(_owned_route(request, route_id))
         return Response({"visibility": route.visibility})
 
 
-class SharedRouteView(_LocalTestView):
+class SharedRouteView(APIView):
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
     def get(self, request: Request, token: str) -> Response:
         route = get_object_or_404(
             Route,

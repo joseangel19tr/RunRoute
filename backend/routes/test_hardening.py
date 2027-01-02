@@ -9,7 +9,7 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.response import Response
-from rest_framework.test import APITestCase
+from rest_framework.test import APITestCase,APIClient
 
 from routes.canonical import ParsedActivity, ParsedPoint
 from routes.models import Route
@@ -163,6 +163,10 @@ class DetectHardeningTests(SimpleTestCase):
 
 
 class ApiHardeningTests(APITestCase):
+    def setUp(self) -> None:
+        user = get_user_model().objects.create_user(username="jose")
+        cast(APIClient, self.client).force_authenticate(user=user)
+
     def test_manual_route_rejects_json_list(self) -> None:
         response = cast(
             Response,

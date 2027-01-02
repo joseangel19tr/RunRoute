@@ -1,6 +1,11 @@
 from django.urls import path
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 
 from routes.views import (
+    RegisterView,
     RouteDetailView,
     RouteImportView,
     RouteListView,
@@ -11,6 +16,13 @@ from routes.views import (
 )
 
 urlpatterns = [
+    path("auth/register/", RegisterView.as_view(), name="auth-register"),
+    path("auth/login/", TokenObtainPairView.as_view(), name="auth-login"),
+    path(
+        "auth/refresh/",
+        TokenRefreshView.as_view(),
+        name="auth-refresh",
+    ),
     path("routes/import/", RouteImportView.as_view(), name="route-import"),
     path("routes/manual/", RouteManualView.as_view(), name="route-manual"),
     path("routes/", RouteListView.as_view(), name="route-list"),

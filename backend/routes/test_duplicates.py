@@ -7,7 +7,7 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.response import Response
-from rest_framework.test import APITestCase
+from rest_framework.test import APITestCase, APIClient
 
 from routes.canonical import ParsedActivity, ParsedPoint
 from routes.fingerprint import activity_fingerprint
@@ -131,6 +131,10 @@ GPX = b"""<?xml version="1.0" encoding="UTF-8"?>
 
 
 class DuplicateApiTests(APITestCase):
+    def setUp(self) -> None:
+        user = get_user_model().objects.create_user(username="jose")
+        cast(APIClient, self.client).force_authenticate(user=user)
+        
     def test_second_upload_returns_existing_route(self) -> None:
         first = cast(
             Response,

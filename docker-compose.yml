@@ -22,7 +22,7 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       DJANGO_DEBUG: "1"
-      DJANGO_SECRET_KEY: "dev-only-local-key"
+      DJANGO_SECRET_KEY: "dev-only-local-key-for-runroute-2027"
       POSTGRES_DB: runroute
       POSTGRES_USER: runroute
       POSTGRES_PASSWORD: runroute
